@@ -1,0 +1,1279 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>細胞間溝通分析：CellChat 實作課程</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css">
+<style>
+  :root{
+    --bg:#f7f5f0; --paper:#ffffff; --ink:#1f2328; --muted:#5b6470; --line:#e3ded3;
+    --accent:#0f766e; --accent-soft:#e6f4f2; --warn:#b45309; --warn-soft:#fdf3e4;
+    --danger:#b42318; --danger-soft:#fdecea; --code-bg:#282c34;
+    --sender:#e76f51; --receiver:#2a9d8f;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth; scroll-padding-top:24px}
+  body{margin:0; background:var(--bg); color:var(--ink);
+    font-family:"PingFang TC","Microsoft JhengHei","Noto Sans TC","Heiti TC",system-ui,sans-serif;
+    font-size:16.5px; line-height:1.8}
+  a{color:var(--accent)}
+  code{font-family:"JetBrains Mono","SFMono-Regular",Consolas,"Liberation Mono",monospace; font-size:.9em}
+  :not(pre)>code{background:#efece4; padding:.1em .4em; border-radius:4px}
+
+  /* layout */
+  .layout{display:grid; grid-template-columns:270px minmax(0,1fr); max-width:1240px; margin:0 auto}
+  nav.toc{position:sticky; top:0; height:100vh; overflow-y:auto; padding:32px 20px 32px 24px; border-right:1px solid var(--line)}
+  nav.toc .brand{font-weight:700; font-size:15px; letter-spacing:.02em; margin-bottom:4px}
+  nav.toc .sub{color:var(--muted); font-size:13px; margin-bottom:22px}
+  nav.toc ol{list-style:none; margin:0; padding:0}
+  nav.toc li{margin:2px 0}
+  nav.toc a{display:block; text-decoration:none; color:var(--ink); padding:7px 10px; border-radius:8px; font-size:14.5px; line-height:1.45}
+  nav.toc a small{display:block; color:var(--muted); font-size:12px}
+  nav.toc a:hover{background:#eeebe3}
+  nav.toc a.active{background:var(--accent-soft); color:var(--accent); font-weight:600}
+  nav.toc .sublist a{font-size:13px; padding:4px 10px 4px 22px; color:var(--muted)}
+  nav.toc .sublist a.active{background:none; color:var(--accent)}
+
+  main{padding:40px 48px 120px; min-width:0}
+  header.hero{background:var(--paper); border:1px solid var(--line); border-radius:16px; padding:36px 40px; margin-bottom:40px}
+  header.hero .eyebrow{color:var(--accent); font-weight:600; font-size:14px; letter-spacing:.08em}
+  header.hero h1{font-size:32px; line-height:1.3; margin:8px 0 12px}
+  header.hero p{color:var(--muted); margin:0 0 18px}
+  .timeline{display:grid; grid-template-columns:repeat(5,1fr); gap:10px; margin-top:20px}
+  .timeline a{display:block; text-decoration:none; color:var(--ink); background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:12px 14px}
+  .timeline a:hover{border-color:var(--accent)}
+  .timeline b{display:block; font-size:13px; color:var(--accent)}
+  .timeline span{font-size:14.5px; font-weight:600}
+
+  section.chapter{background:var(--paper); border:1px solid var(--line); border-radius:16px; padding:36px 40px; margin-bottom:36px}
+  .chap-head{display:flex; align-items:baseline; gap:14px; flex-wrap:wrap; border-bottom:2px solid var(--ink); padding-bottom:10px; margin-bottom:8px}
+  .chap-head .num{font-size:14px; font-weight:700; color:#fff; background:var(--ink); border-radius:6px; padding:2px 10px}
+  .chap-head h2{margin:0; font-size:26px}
+  .chap-head .time{margin-left:auto; color:var(--muted); font-size:14px}
+  .goal{color:var(--muted); margin:10px 0 6px}
+  h3{font-size:20px; margin:36px 0 8px; padding-left:12px; border-left:4px solid var(--accent)}
+  h4{font-size:16.5px; margin:22px 0 4px}
+  section.pre{border-style:dashed}
+
+  /* code */
+  .code{position:relative; margin:14px 0 18px}
+  .code pre{margin:0; border-radius:10px; overflow-x:auto; background:var(--code-bg)}
+  .code pre code, .code pre code.hljs{display:block; padding:16px 18px; font-size:13.8px; line-height:1.65; background:var(--code-bg); color:#abb2bf; white-space:pre}
+  .code .label{position:absolute; top:0; left:14px; transform:translateY(-50%); background:var(--accent); color:#fff; font-size:11.5px; padding:1px 8px; border-radius:4px; z-index:1}
+  .copy{position:absolute; top:8px; right:8px; background:#3b414d; color:#d7dae0; border:0; border-radius:6px; font-size:12px; padding:4px 10px; cursor:pointer; font-family:inherit}
+  .copy:hover{background:#4b5262}
+  .copy.ok{background:var(--accent); color:#fff}
+
+  /* callouts */
+  .callout{border-radius:10px; padding:14px 18px; margin:16px 0; border-left:4px solid}
+  .callout p{margin:.3em 0}
+  .callout .t{font-weight:700; display:block; margin-bottom:2px}
+  .note{background:var(--accent-soft); border-color:var(--accent)}
+  .warn{background:var(--warn-soft); border-color:var(--warn)}
+  .danger{background:var(--danger-soft); border-color:var(--danger)}
+  .check{background:#eef2ff; border-color:#4f46e5}
+  .check ul{margin:.3em 0; padding-left:1.3em}
+
+  table{border-collapse:collapse; width:100%; margin:14px 0; font-size:15px}
+  th,td{border-bottom:1px solid var(--line); padding:9px 10px; text-align:left; vertical-align:top}
+  th{background:#f1eee6; font-weight:600}
+  details{border:1px solid var(--line); border-radius:10px; padding:10px 16px; margin:10px 0; background:#fbfaf7}
+  details summary{cursor:pointer; font-weight:600}
+  details[open] summary{margin-bottom:6px}
+
+  .flow{display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:18px 0}
+  .flow .step{background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px 12px; font-size:14px; line-height:1.4; text-align:center}
+  .flow .step code{background:none; padding:0; font-size:12.5px; color:var(--accent)}
+  .flow .arrow{color:var(--muted)}
+  figure{margin:20px 0}
+  figure svg{width:100%; height:auto; display:block; background:#fbfaf7; border:1px solid var(--line); border-radius:12px}
+  figcaption{font-size:14px; color:var(--muted); margin-top:6px}
+
+  .evo{position:relative; margin:16px 0 8px; padding-left:8px}
+  .evo-item{display:grid; grid-template-columns:76px 1fr; gap:14px; position:relative; padding:0 0 18px}
+  .evo-item::before{content:""; position:absolute; left:37px; top:28px; bottom:0; width:2px; background:var(--line)}
+  .evo-item:last-child::before{display:none}
+  .evo-tag{position:relative; z-index:1; align-self:start; text-align:center; background:var(--ink); color:#fff; font-size:13px; font-weight:600; border-radius:6px; padding:3px 0}
+  .evo-item:nth-child(4) .evo-tag{background:var(--accent)}
+  .evo-item small{color:var(--muted); font-size:13.5px}
+  .evo-fix,.evo-left{display:inline-block; font-size:12px; font-weight:600; border-radius:4px; padding:0 6px; margin-right:6px}
+  .evo-fix{background:var(--accent-soft); color:var(--accent)}
+  .evo-left{background:var(--warn-soft); color:var(--warn); margin-left:10px}
+  .formula{background:#fbfaf7; border:1px solid var(--line); border-left:4px solid var(--ink); border-radius:8px; padding:12px 18px; margin:12px 0; font-family:"Cambria Math","STIX Two Math","Times New Roman",serif; font-size:17px; line-height:1.9; overflow-x:auto}
+  .formula small{display:block; font-family:"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif; font-size:13px; color:var(--muted); line-height:1.6}
+  .formula.big{font-size:19px; border-left-color:var(--accent); background:var(--accent-soft)}
+  .formula .hl{background:#fff; padding:0 4px; border-radius:4px}
+  .formula .muted{color:var(--muted)}
+  .xref{font-size:14px; color:var(--muted); margin:-6px 0 14px}
+  details.extra{background:#fffdf7; border:1px dashed var(--warn); padding:14px 20px; margin:18px 0}
+  details.extra > summary{color:var(--warn); font-size:16px}
+  .q{counter-reset:q; list-style:none; padding:0}
+  .q li{counter-increment:q; position:relative; padding:10px 14px 10px 46px; background:var(--bg); border-radius:10px; margin:8px 0}
+  .q li::before{content:"Q" counter(q); position:absolute; left:12px; top:10px; font-weight:700; color:var(--accent)}
+  footer{color:var(--muted); font-size:13.5px; text-align:center; margin-top:40px}
+
+  @media (max-width:900px){
+    .layout{grid-template-columns:1fr}
+    nav.toc{position:static; height:auto; border-right:0; border-bottom:1px solid var(--line)}
+    nav.toc .sublist{display:none}
+    main{padding:24px 16px 80px}
+    header.hero, section.chapter{padding:24px 20px}
+    .timeline{grid-template-columns:1fr 1fr}
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+
+<nav class="toc" aria-label="目錄">
+  <div class="brand">CellChat 實作課程</div>
+  <div class="sub">細胞間溝通分析・2 小時</div>
+  <ol>
+    <li><a href="#prep">課前準備<small>上課前完成</small></a></li>
+    <li><a href="#ch1">1. 概念介紹<small>0–10 分鐘</small></a>
+      <ol class="sublist">
+        <li><a href="#ch1-1">什麼是細胞間溝通</a></li>
+        <li><a href="#ch1-2">CellChat 的位置（含延伸閱讀）</a></li>
+        <li><a href="#ch1-3">名詞與限制</a></li>
+      </ol></li>
+    <li><a href="#algo">2. CellChat 演算法詳解<small>10–30 分鐘</small></a>
+      <ol class="sublist">
+        <li><a href="#algo-1">資料庫 CellChatDB</a></li>
+        <li><a href="#algo-2">找過度表現基因</a></li>
+        <li><a href="#algo-3">溝通機率公式</a></li>
+        <li><a href="#algo-4">Permutation 檢定</a></li>
+        <li><a href="#algo-5">彙整</a></li>
+        <li><a href="#algo-6">網路分析</a></li>
+        <li><a href="#algo-7">沿用與新增</a></li>
+      </ol></li>
+    <li><a href="#ch2">3. 建立物件與推論<small>30–55 分鐘</small></a>
+      <ol class="sublist">
+        <li><a href="#ch2-1">載入資料</a></li>
+        <li><a href="#ch2-2">建立 CellChat 物件</a></li>
+        <li><a href="#ch2-3">前處理</a></li>
+        <li><a href="#ch2-4">推論溝通機率</a></li>
+        <li><a href="#ch2-5">彙整與存檔</a></li>
+      </ol></li>
+    <li><a href="#ch3">4. 視覺化<small>55–95 分鐘</small></a>
+      <ol class="sublist">
+        <li><a href="#ch3-1">整體網路</a></li>
+        <li><a href="#ch3-2">單一訊號路徑</a></li>
+        <li><a href="#ch3-3">配體–受體對</a></li>
+        <li><a href="#ch3-4">細胞的訊號角色</a></li>
+      </ol></li>
+    <li><a href="#ch4">5. 解讀與比較<small>95–120 分鐘</small></a>
+      <ol class="sublist">
+        <li><a href="#ch4-1">如何解讀結果</a></li>
+        <li><a href="#ch4-2">兩組比較示範</a></li>
+        <li><a href="#ch4-3">討論與延伸</a></li>
+      </ol></li>
+    <li><a href="#trouble">附錄：常見錯誤</a></li>
+  </ol>
+</nav>
+
+<main>
+
+<header class="hero">
+  <div class="eyebrow">SINGLE-CELL RNA-SEQ・CELL–CELL COMMUNICATION</div>
+  <h1>細胞間溝通分析：用 CellChat 從單細胞資料推論細胞在「說什麼」</h1>
+  <p>這堂課會從概念開始，先弄懂 CellChat 的演算法在算什麼，再帶你用 R 跑完一次完整的分析：建立物件、推論溝通網路、畫圖，最後學會解讀結果。每段程式碼右上角都有「複製」按鈕，請依序執行。</p>
+  <div class="timeline">
+    <a href="#ch1"><b>0–10 分</b><span>1. 概念介紹</span></a>
+    <a href="#algo"><b>10–30 分</b><span>2. 演算法詳解</span></a>
+    <a href="#ch2"><b>30–55 分</b><span>3. 建立物件與推論</span></a>
+    <a href="#ch3"><b>55–95 分</b><span>4. 視覺化</span></a>
+    <a href="#ch4"><b>95–120 分</b><span>5. 解讀與比較</span></a>
+  </div>
+</header>
+
+<!-- ============ 課前準備 ============ -->
+<section class="chapter pre" id="prep">
+  <div class="chap-head"><span class="num">課前</span><h2>課前準備：安裝套件</h2><span class="time">請在上課前完成</span></div>
+  <div class="callout danger">
+    <span class="t">請務必在課前完成安裝</span>
+    <p>CellChat 的相依套件需要編譯，安裝可能要 15–30 分鐘。全班同時在教室網路安裝，也容易撞到 GitHub 的下載次數限制。請在家裡先裝好，上課才能專心分析。</p>
+  </div>
+
+  <h4>步驟 1：確認系統工具</h4>
+  <table>
+    <tr><th style="width:120px">系統</th><th>需要先做的事</th></tr>
+    <tr><td>Windows</td><td>安裝與你 R 版本相符的 <a href="https://cran.r-project.org/bin/windows/Rtools/" target="_blank" rel="noopener">Rtools</a>（例如 R 4.4 對應 Rtools44）。</td></tr>
+    <tr><td>macOS</td><td>打開「終端機」，執行 <code>xcode-select --install</code>，依指示安裝。</td></tr>
+    <tr><td>R 版本</td><td>建議 R 4.3 以上。在 R 裡輸入 <code>R.version.string</code> 查看。</td></tr>
+  </table>
+
+  <h4>步驟 2：在 R / RStudio 執行安裝腳本</h4>
+  <div class="code"><span class="label">R</span><pre><code class="language-r"># 1. 基本工具
+install.packages(c("remotes", "BiocManager"))
+
+# 2. 讓 remotes 也能找到 Bioconductor 套件
+options(repos = BiocManager::repositories())
+
+# 3. Seurat 與 Bioconductor 相依套件
+install.packages("Seurat")
+BiocManager::install(c("ComplexHeatmap", "BiocNeighbors"), update = FALSE)
+
+# 4. presto：加速找差異表現基因
+remotes::install_github("immunogenomics/presto", upgrade = "never")
+
+# 5. CellChat v2
+remotes::install_github("jinworks/CellChat", upgrade = "never")</code></pre></div>
+
+  <h4>步驟 3：確認安裝成功</h4>
+  <div class="code"><span class="label">R</span><pre><code class="language-r">library(CellChat)
+library(Seurat)
+packageVersion("CellChat")   # 應顯示 2.x.x
+packageVersion("Seurat")</code></pre></div>
+  <div class="callout check">
+    <span class="t">✅ 檢查點</span>
+    <p>兩個 <code>library()</code> 都沒有出現 <code>Error</code>，就代表完成了。出現 <code>Warning</code> 通常沒關係。</p>
+  </div>
+  <details>
+    <summary>安裝失敗怎麼辦？</summary>
+    <ul>
+      <li><b>出現 <code>API rate limit exceeded</code></b>：GitHub 下載次數用完了。等一小時再試，或到 GitHub 建立 Personal Access Token 後執行 <code>usethis::edit_r_environ()</code>，加入 <code>GITHUB_PAT=你的token</code>。</li>
+      <li><b>出現 <code>compilation failed</code> 或找不到 <code>make</code>、<code>gcc</code></b>：系統工具沒裝好，回到步驟 1。</li>
+      <li><b>某個套件裝不起來</b>：先單獨用 <code>install.packages("套件名")</code> 安裝那個套件，再重跑步驟 5。</li>
+      <li>還是不行的話，請把完整錯誤訊息截圖，課前寄給老師。</li>
+    </ul>
+  </details>
+
+  <h4>步驟 4：下載課堂資料</h4>
+  <p>請從課程 GitHub 下載以下兩個檔案，放進你 RStudio 專案資料夾裡的 <code>data/</code> 子資料夾：</p>
+  <ul>
+    <li><code>seurat_annotated.rds</code>：已經完成 QC、分群和細胞類型註解的 Seurat 物件。</li>
+    <li><code>cellchat_backup.rds</code>：已經跑完推論的 CellChat 物件，萬一第 3 章卡住時使用。</li>
+  </ul>
+</section>
+
+<!-- ============ 第 1 章 ============ -->
+<section class="chapter" id="ch1">
+  <div class="chap-head"><span class="num">第 1 章</span><h2>概念介紹</h2><span class="time">⏱ 0–10 分鐘</span></div>
+  <p class="goal">本章目標：理解細胞間溝通是什麼、為什麼能從單細胞 RNA 定序資料推論，以及這種推論的限制。</p>
+
+  <h3 id="ch1-1">1.1 什麼是細胞間溝通</h3>
+  <p>組織裡的細胞會互相傳遞訊息來協調功能，例如免疫細胞招募其他免疫細胞、幹細胞接收周圍環境的分化訊號。最常見的方式是：<b>送訊細胞（sender）</b>分泌或表現一種<b>配體（ligand）</b>，配體和<b>接收細胞（receiver）</b>表面的<b>受體（receptor）</b>結合，觸發接收細胞內的下游反應。</p>
+
+  <figure>
+    <svg viewBox="0 0 760 270" role="img" aria-label="送訊細胞分泌配體，與接收細胞上的受體結合">
+      <defs>
+        <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5b6470"/></marker>
+      </defs>
+      <!-- sender -->
+      <ellipse cx="150" cy="135" rx="120" ry="95" fill="#fbe3dc" stroke="#e76f51" stroke-width="2.5"/>
+      <circle cx="130" cy="135" r="34" fill="#f4b9a7" stroke="#e76f51" stroke-width="1.5"/>
+      <text x="130" y="140" text-anchor="middle" font-size="13" fill="#7a2e1c">細胞核</text>
+      <text x="150" y="58" text-anchor="middle" font-size="16" font-weight="700" fill="#7a2e1c">送訊細胞 Sender</text>
+      <text x="150" y="205" text-anchor="middle" font-size="13" fill="#7a2e1c">表現配體基因（如 CXCL12）</text>
+      <!-- ligands -->
+      <g fill="#e76f51">
+        <circle cx="300" cy="110" r="9"/><circle cx="340" cy="150" r="9"/><circle cx="385" cy="118" r="9"/><circle cx="430" cy="140" r="9"/>
+      </g>
+      <line x1="285" y1="190" x2="455" y2="190" stroke="#5b6470" stroke-width="1.6" marker-end="url(#ah)"/>
+      <text x="370" y="215" text-anchor="middle" font-size="14" fill="#1f2328">配體 Ligand（分泌）</text>
+      <!-- receiver -->
+      <ellipse cx="610" cy="135" rx="120" ry="95" fill="#d9f0ec" stroke="#2a9d8f" stroke-width="2.5"/>
+      <circle cx="635" cy="135" r="34" fill="#a8dbd3" stroke="#2a9d8f" stroke-width="1.5"/>
+      <text x="635" y="140" text-anchor="middle" font-size="13" fill="#134e48">細胞核</text>
+      <text x="610" y="58" text-anchor="middle" font-size="16" font-weight="700" fill="#134e48">接收細胞 Receiver</text>
+      <!-- receptor: two subunits -->
+      <rect x="484" y="100" width="12" height="30" rx="4" fill="#2a9d8f"/>
+      <rect x="484" y="138" width="12" height="30" rx="4" fill="#57b8aa"/>
+      <circle cx="472" cy="134" r="9" fill="#e76f51"/>
+      <text x="520" y="92" font-size="13" fill="#134e48">受體 Receptor</text>
+      <text x="520" y="110" font-size="12" fill="#134e48">（可由多個次單元組成）</text>
+      <line x1="505" y1="150" x2="595" y2="140" stroke="#2a9d8f" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#ah)"/>
+      <text x="610" y="205" text-anchor="middle" font-size="13" fill="#134e48">下游訊號 → 基因表現改變</text>
+    </svg>
+    <figcaption>圖 1：細胞間溝通的基本模型。從單細胞資料，我們看得到「誰表現配體基因」和「誰表現受體基因」。</figcaption>
+  </figure>
+
+  <p>常見的溝通類型：</p>
+  <table>
+    <tr><th style="width:190px">類型</th><th>說明</th><th>CellChatDB 中的分類</th></tr>
+    <tr><td>分泌型訊號</td><td>配體分泌到細胞外，作用在鄰近或遠處的細胞，例如細胞激素、趨化因子、生長因子。</td><td>Secreted Signaling</td></tr>
+    <tr><td>細胞直接接觸</td><td>兩個細胞的膜蛋白直接結合，例如 Notch、免疫檢查點分子。</td><td>Cell-Cell Contact</td></tr>
+    <tr><td>細胞外基質–受體</td><td>細胞外基質（如膠原蛋白）和細胞表面受體（如 integrin）結合。</td><td>ECM-Receptor</td></tr>
+  </table>
+
+  <div class="callout note">
+    <span class="t">💡 核心想法</span>
+    <p>單細胞 RNA 定序告訴我們每一群細胞表現哪些基因。只要有一個整理好的「配體–受體配對資料庫」，就能檢查：A 群表現配體、B 群表現對應的受體 → A 和 B 之間<b>可能</b>透過這對分子溝通。</p>
+  </div>
+
+  <h3 id="ch1-2">1.2 CellChat 在這個領域的位置</h3>
+  <p>「配體表現在 A 群、受體表現在 B 群」這個想法並不新。從單細胞資料推論細胞溝通的方法，大致經過這樣的演變：</p>
+  <ul>
+    <li><b>早期</b>：設一個表現量門檻，配體和受體都超過門檻就連一條線。</li>
+    <li><b>後來</b>：改用分數表示強弱，並用統計檢定判斷是否顯著（代表工具：CellPhoneDB）。</li>
+    <li><b>CellChat（2021）</b>：沿用統計檢定與受體複合體的概念，加上輔助因子、會飽和的溝通機率模型、訊號路徑彙整和網路分析。<b>演算法細節是下一章的重點。</b></li>
+  </ul>
+
+  <details class="extra">
+    <summary>📖 延伸閱讀：細胞溝通推論方法的演變（課後閱讀）</summary>
+
+    <h4>起點：把「配對清單」疊到「表現圖譜」上</h4>
+    <p>配體和受體的生物學研究了幾十年，但過去多半一次只研究一條路徑。當研究者同時擁有<b>整理好的配體–受體配對清單</b>和<b>多種細胞類型的表現資料</b>，就能一次畫出所有細胞類型之間可能的溝通網路。</p>
+    <ul>
+      <li><b>造血系統的例子</b>：研究者分析分選出來的造血細胞族群，建立細胞間溝通網路，並在體外測試 33 個候選配體，其中 27 個顯著影響造血幹細胞的分化（Armingol et al. 2021 綜述中的整理）。</li>
+      <li><b>FANTOM5（Ramilowski et al. 2015）</b>：整理出 1,894 組有文獻支持的人類配體–受體配對（642 個配體、589 個受體），用 CAGE 表現資料、以 10 TPM 為「有表現」的門檻，畫出 144 種人類初代細胞之間的溝通網路草圖。</li>
+      <li><b>單細胞定序普及後</b>：一個樣本就能同時得到組織中所有細胞類型的表現量，細胞溝通分析因此成為單細胞研究的常規步驟。</li>
+    </ul>
+
+    <h4>評分方式的四大類</h4>
+    <p>Armingol et al.（2021, <i>Nature Reviews Genetics</i>）把常見的評分方式分成四類：</p>
+    <table>
+      <tr><th style="width:150px">類型</th><th>做法</th><th>優點</th><th>缺點</th></tr>
+      <tr><td>表現門檻法<br><small>（二元）</small></td><td>配體和受體都超過門檻，就算這對有作用。</td><td>容易實作、容易解讀。</td><td>門檻會造成偽陽性或偽陰性；蛋白質活性和濃度有關，單一門檻不一定適用。</td></tr>
+      <tr><td>差異組合法<br><small>（二元）</small></td><td>只用各群「差異表現」的配體和受體來判斷。</td><td>能找出細胞類型特有的溝通。</td><td>看不到所有細胞群共有的溝通。</td></tr>
+      <tr><td>表現乘積法<br><small>（連續）</small></td><td>配體表現 × 受體表現。</td><td>能表示強弱程度。</td><td>表現量相差很大時，其中一方會主導分數，因此需要正規化。</td></tr>
+      <tr><td>表現相關法<br><small>（連續）</small></td><td>在許多樣本間計算配體與受體表現的相關性。</td><td>反映這對分子在各群間的整體行為。</td><td>需要大量量測；單細胞資料稀疏，相關性可能只反映稀疏性。</td></tr>
+    </table>
+
+    <div class="callout note">
+      <span class="t">🧮 小例子：乘積法的問題</span>
+      <p>假設某個配體和受體在<b>每一群細胞都很高</b>，那它們的乘積在任何兩群之間都很大，結果每一群都和每一群「強烈溝通」。這反映的是「這兩個基因本來就高」，而不是「這兩群細胞之間有特別的訊號」。這就是需要特異性與統計檢定的原因。</p>
+    </div>
+
+    <h4>演算法的演變</h4>
+    <div class="evo">
+      <div class="evo-item">
+        <div class="evo-tag">門檻法</div>
+        <div><b>超過門檻就算有表現，兩邊都有就連線。</b><br>
+        <span class="evo-fix">優點</span>簡單直覺。<span class="evo-left">缺點</span>沒有強弱，也沒有統計檢定。<br>
+        <small>例：造血細胞網路、FANTOM5 溝通網路草圖、iPS 細胞誘導的肝芽類器官單細胞研究</small></div>
+      </div>
+      <div class="evo-item">
+        <div class="evo-tag">分數法</div>
+        <div><b>用配體與受體表現量算出連續分數。</b><br>
+        <span class="evo-fix">解決</span>有了強弱。<span class="evo-left">仍缺</span>容易被高表現基因主導。<br>
+        <small>例：SingleCellSignalR（2020）的 LRscore = √(L·R) / (μ + √(L·R))，μ 是整個表現矩陣的平均，讓分數落在 0–1 之間</small></div>
+      </div>
+      <div class="evo-item">
+        <div class="evo-tag">統計檢定</div>
+        <div><b>CellPhoneDB（Vento-Tormo et al. 2018）</b>：隨機打亂所有細胞的群別標籤，建立「隨機情況下」的分數分布，判斷真實分數是否顯著偏高；資料庫收錄多次單元的配體與受體複合體，並要求互動中的所有基因都在足夠比例（預設 10%）的細胞中表現。<br>
+        <span class="evo-fix">解決</span>特異性、顯著性、受體複合體。<span class="evo-left">仍缺</span>成千上萬條 L–R pair，難以看出整體規律。</div>
+      </div>
+      <div class="evo-item">
+        <div class="evo-tag">CellChat</div>
+        <div><b>Jin et al. 2021</b>：沿用 permutation 檢定與複合體概念，加上輔助因子、以質量作用模型估算的溝通機率、路徑層級彙整、網路分析與跨資料集比較。詳見第 2 章。</div>
+      </div>
+      <div class="evo-item">
+        <div class="evo-tag">之後</div>
+        <div><b>往不同方向延伸</b>：看接收細胞的下游基因反應（NicheNet）；整合多種方法與資料庫（LIANA，Dimitrov et al. 2022 比較多種方法與資料庫後，發現兩者的選擇都會強烈影響預測結果）；加入空間資訊（如 COMMOT）；多樣本設計（MultiNicheNet、Tensor-cell2cell）。</div>
+      </div>
+    </div>
+  </details>
+  <h3 id="ch1-3">1.3 重要名詞與限制</h3>
+  <table>
+    <tr><th style="width:220px">名詞</th><th>意思</th></tr>
+    <tr><td>Source / Sender</td><td>送訊細胞群，表現配體的那一群。</td></tr>
+    <tr><td>Target / Receiver</td><td>接收細胞群，表現受體的那一群。</td></tr>
+    <tr><td>L–R pair</td><td>一組配體–受體配對，例如 <code>CXCL12 – CXCR4</code>。</td></tr>
+    <tr><td>Signaling pathway</td><td>由多個相關 L–R pair 組成的訊號路徑，例如 CXCL、MIF、TGFb。</td></tr>
+    <tr><td>Count（數量）</td><td>兩群細胞間顯著的 L–R pair 有幾對。</td></tr>
+    <tr><td>Weight / Strength（強度）</td><td>兩群細胞間所有溝通機率的加總。</td></tr>
+    <tr><td>Sender / Receiver / Mediator / Influencer</td><td>從網路分析推得的細胞角色：主要送訊者、主要接收者、居中傳遞者、影響整體網路者。</td></tr>
+  </table>
+
+  <div class="callout warn">
+    <span class="t">⚠️ 這種分析的限制（解讀時一定要記得）</span>
+    <ul style="margin:.3em 0; padding-left:1.3em">
+      <li><b>只看 mRNA</b>：有 mRNA 不代表有蛋白質，更不代表蛋白質真的有結合、有活性。</li>
+      <li><b>沒有空間資訊</b>：一般單細胞資料不知道兩群細胞在組織裡是否相鄰。</li>
+      <li><b>依賴資料庫</b>：資料庫沒收錄的配對就找不到；研究較多的路徑比較容易出現。</li>
+      <li><b>結果是假說</b>：CellChat 給的是「值得驗證的候選訊號」，需要實驗或其他資料佐證。</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============ 第 2 章：演算法 ============ -->
+<section class="chapter" id="algo">
+  <div class="chap-head"><span class="num">第 2 章</span><h2>CellChat 的演算法詳解</h2><span class="time">⏱ 10–30 分鐘</span></div>
+  <p class="goal">本章目標：了解 CellChat 每一步實際在算什麼，知道每個預設參數代表的意義，解讀結果時才知道數字從哪裡來。</p>
+
+  <div class="callout note">
+    <span class="t">📚 本章依據</span>
+    <p>本章內容依照 CellChat 原始論文的 Methods（Jin et al. 2021, <i>Nature Communications</i> 12:1088）整理；公式細節與預設參數則對照官方 R 套件原始碼（GitHub <code>jinworks/CellChat</code>，函式 <code>computeCommunProb</code>、<code>identifyOverExpressedGenes</code>、<code>aggregateNet</code> 等）確認。論文與程式碼有差異時，以程式碼（也就是你實際跑的版本）為準，並在文中註明。</p>
+  </div>
+
+  <p>CellChat 的推論分成六步，下一章的每個函式都對應其中一步：</p>
+  <div class="flow">
+    <div class="step">① 資料庫<br><code>CellChatDB</code></div><span class="arrow">→</span>
+    <div class="step">② 找過度表現基因<br><code>identifyOverExpressed…</code></div><span class="arrow">→</span>
+    <div class="step">③ 計算溝通機率<br><code>computeCommunProb</code></div><span class="arrow">→</span>
+    <div class="step">④ 顯著性檢定<br><code>computeCommunProb</code></div><span class="arrow">→</span>
+    <div class="step">⑤ 彙整<br><code>…Pathway / aggregateNet</code></div><span class="arrow">→</span>
+    <div class="step">⑥ 網路分析<br><code>netAnalysis_*</code></div>
+  </div>
+
+  <!-- 2.1 -->
+  <h3 id="algo-1">2.1 ① 資料庫 CellChatDB</h3>
+  <p>CellChat 的資料庫是人工整理的，最大的特色是把訊號的<b>分子組成</b>寫清楚：</p>
+  <table>
+    <tr><th style="width:170px">項目</th><th>原始版本（2021 論文）</th></tr>
+    <tr><td>互動數量</td><td>人類 2,021 組經實驗驗證的互動，主要來自 KEGG，另有約 25% 整理自近期文獻；也有小鼠版本。</td></tr>
+    <tr><td>類型比例</td><td>分泌型（旁分泌/自分泌）60%、細胞外基質–受體 21%、細胞直接接觸 19%。</td></tr>
+    <tr><td>多次單元複合體</td><td>48% 的互動牽涉由多個蛋白質組成的配體或受體。</td></tr>
+    <tr><td>輔助因子</td><td>四類：可溶性促效劑（agonist）、可溶性拮抗劑（antagonist）、共刺激膜受體、共抑制膜受體。</td></tr>
+    <tr><td>訊號路徑</td><td>每組互動依文獻歸入 229 個功能相關的訊號路徑家族之一。</td></tr>
+  </table>
+  <p><b>CellChat v2</b> 的資料庫再增加了一千多組互動，包含代謝物和突觸訊號等<b>非蛋白質訊號</b>。<code>subsetDB()</code> 的預設值只保留分泌型、細胞外基質–受體與細胞接觸三類，<b>不包含非蛋白質訊號</b>（原始碼確認）；分析神經或代謝相關資料時，才需要設定 <code>non_protein = TRUE</code>。</p>
+
+  <!-- 2.2 -->
+  <h3 id="algo-2">2.2 ② 找出過度表現的配體與受體</h3>
+  <p>CellChat 不會拿資料庫裡所有的配對來算，而是先篩選出「在某一群細胞中特別高」的訊號基因：</p>
+  <ol>
+    <li><b>差異表現檢定</b>（<code>identifyOverExpressedGenes</code>）：每一群細胞和其他所有細胞比較，用 <b>Wilcoxon 秩和檢定</b>（安裝 presto 時使用其快速版本），保留 <b>p &lt; 0.05</b> 且表現較高的基因。預設不另外設定倍數變化或表現比例的門檻（<code>thresh.fc = 0</code>、<code>thresh.pc = 0</code>）。</li>
+    <li><b>篩選配對</b>（<code>identifyOverExpressedInteractions</code>）：配體和受體<b>兩邊都要</b>出現在上一步的過度表現基因中，這組配對才會進入後續計算。如果是複合體，只要其中一個次單元過度表現、而且所有次單元都有在資料中測到，就算數（原始碼確認）。</li>
+  </ol>
+  <details>
+    <summary>選用步驟：用蛋白質交互作用網路平滑化（課堂上不使用）</summary>
+    <p>單細胞資料常有「明明有表現卻測到 0」的情況（dropout）。論文提供一個選項：把表現量投射到 STRING 資料庫的高信心蛋白質交互作用網路上，用隨機漫步的網路傳播方式平滑化。v2 中對應的函式是 <code>smoothData()</code>，使用後要在 <code>computeCommunProb()</code> 設定 <code>raw.use = FALSE</code>。定序深度較淺時可考慮使用。</p>
+  </details>
+
+  <!-- 2.3 -->
+  <h3 id="algo-3">2.3 ③ 計算溝通機率（核心）</h3>
+  <p>對每一組配體–受體 <i>k</i>，以及每一對「送訊群 <i>i</i> → 接收群 <i>j</i>」，CellChat 計算一個溝通機率 <i>P<sub>i,j</sub><sup>k</sup></i>。以下依程式碼實際的計算順序說明。</p>
+
+  <h4>步驟 A：把表現量縮放到 0–1</h4>
+  <p>整個訊號基因表現矩陣除以矩陣中的<b>最大值</b>（<code>data / max(data)</code>），所有數值落在 0 到 1 之間。後面的參數 <i>K<sub>h</sub></i> = 0.5 就是相對於這個尺度。</p>
+
+  <h4>步驟 B：計算每群細胞的平均表現（預設用 trimean）</h4>
+  <div class="formula">trimean = ( Q1 + 2 × Q2 + Q3 ) / 4<small>Q1、Q2、Q3 分別是第 25、50、75 百分位數；Q2 即中位數</small></div>
+  <p>Trimean 是 Tukey 提出的穩健平均，比一般平均數更不受少數極端值影響。它有一個重要的副作用：<b>表現這個基因的細胞比例低於約 25% 時，三個百分位數都是 0，trimean 就是 0</b>，等於這群細胞「不表現」這個基因。</p>
+  <table>
+    <tr><th>例子（20 個細胞）</th><th>一般平均</th><th>Trimean</th></tr>
+    <tr><td>30% 細胞有表現（6 個細胞，數值 0.2–1.0）</td><td>0.175</td><td>0.063</td></tr>
+    <tr><td>60% 細胞有表現（12 個細胞，數值 0.2–1.0）</td><td>0.365</td><td>0.331</td></tr>
+  </table>
+  <p>所以官方說明 trimean 會得到<b>較少但較強</b>的溝通。若改用 <code>type = "truncatedMean", trim = 0.1</code>（去掉頭尾各 10% 後取平均），會得到較多溝通。論文提到，CellChat 預設的 trimean 比 CellPhoneDB 使用的 10% 截尾平均更嚴格。</p>
+
+  <h4>步驟 C：複合體用幾何平均</h4>
+  <div class="formula">L<sub>i</sub> = ( L<sub>i,1</sub> × L<sub>i,2</sub> × … × L<sub>i,m</sub> )<sup>1/m</sup><small>受體 R<sub>j</sub> 也一樣，m 是次單元數；單一基因的配體或受體就是該基因本身的平均表現</small></div>
+  <p>幾何平均的關鍵：<b>只要任何一個次單元是 0，整個複合體就是 0</b>。這符合生物學：缺一個次單元，受體就組不起來。</p>
+
+  <h4>步驟 D：共刺激與共抑制受體調整受體量</h4>
+  <div class="formula">R<sub>j</sub> ← R<sub>j</sub> × ( 1 + RA<sub>j</sub> ) / ( 1 + RI<sub>j</sub> )<small>RA：共刺激受體的表現；RI：共抑制受體的表現（有多個時，原始碼是把各自的「1 + 表現量」相乘）</small></div>
+
+  <h4>步驟 E：用 Hill 函數計算配體–受體結合</h4>
+  <div class="formula">P1 = ( L<sub>i</sub> · R<sub>j</sub> ) / ( K<sub>h</sub> + L<sub>i</sub> · R<sub>j</sub> )<small>預設 K<sub>h</sub> = 0.5、Hill 係數 n = 1（原始碼中的一般式為 x<sup>n</sup> / (K<sub>h</sub><sup>n</sup> + x<sup>n</sup>)）</small></div>
+  <p>這就是「質量作用定律」的概念：配體和受體越多，結合越多，但<b>會逐漸飽和</b>，不像單純相乘那樣無限增加。L·R 等於 K<sub>h</sub> 時，P1 剛好是 0.5。</p>
+  <table>
+    <tr><th>L·R</th><td>0.05</td><td>0.1</td><td>0.25</td><td>0.5</td><td>1.0</td></tr>
+    <tr><th>P1</th><td>0.091</td><td>0.167</td><td>0.333</td><td>0.500</td><td>0.667</td></tr>
+  </table>
+  <p>L·R 從 0.5 加倍到 1.0，P1 只從 0.5 增加到 0.667，高表現基因不會無限制地主導結果。</p>
+
+  <h4>步驟 F：促效劑與拮抗劑</h4>
+  <div class="formula">促效劑：× [ 1 + AG<sub>i</sub> / (K<sub>h</sub> + AG<sub>i</sub>) ] × [ 1 + AG<sub>j</sub> / (K<sub>h</sub> + AG<sub>j</sub>) ]<br>拮抗劑：× [ K<sub>h</sub> / (K<sub>h</sub> + AN<sub>i</sub>) ] × [ K<sub>h</sub> / (K<sub>h</sub> + AN<sub>j</sub>) ]<small>AG、AN 是送訊群 i 和接收群 j 中促效劑、拮抗劑的平均表現；只有資料庫中有記錄輔助因子的配對才會乘上這些項</small></div>
+  <p>例如促效劑在兩群的表現都是 0.5，機率乘上 1.5 × 1.5 = 2.25；拮抗劑在兩群都是 0.5，機率乘上 0.5 × 0.5 = 0.25。</p>
+
+  <h4>步驟 G：細胞群大小（預設不使用）</h4>
+  <div class="formula">× ( n<sub>i</sub> / n ) × ( n<sub>j</sub> / n )<small>n<sub>i</sub>、n<sub>j</sub>：兩群的細胞數；n：總細胞數</small></div>
+  <p>論文中有這一項，但程式碼中只有在設定 <code>population.size = TRUE</code> 時才會乘上，<b>預設是 FALSE</b>。官方說明：分析經過分選（sorting）富集的細胞時用 FALSE，避免細胞數造成的假象；分析未分選的組織時可設為 TRUE，理由是數量多的細胞群整體送出的訊號較強。</p>
+
+  <h4>完整公式</h4>
+  <div class="formula big">P<sub>i,j</sub><sup>k</sup> = <span class="hl">L<sub>i</sub>R<sub>j</sub> / (K<sub>h</sub> + L<sub>i</sub>R<sub>j</sub>)</span> × 促效劑項 × 拮抗劑項 × <span class="muted">（細胞群大小項）</span></div>
+  <div class="callout warn">
+    <span class="t">⚠️ 名稱叫「機率」，但不是真正的機率</span>
+    <p>原始論文說明，這個值代表的是互動強度，並不是經過正規化的機率。例如有促效劑時乘上大於 1 的係數，數值可能超過 1。比較時看相對大小即可。</p>
+  </div>
+
+  <div class="callout note">
+    <span class="t">🧮 算一次看看</span>
+    <p>送訊群的配體（單一基因）trimean = 0.4；接收群的受體由兩個次單元組成，trimean 分別是 0.5 和 0.2；沒有輔助因子。</p>
+    <ol style="margin:.3em 0; padding-left:1.4em">
+      <li>受體 R = √(0.5 × 0.2) = 0.316</li>
+      <li>L·R = 0.4 × 0.316 = 0.126</li>
+      <li>P = 0.126 / (0.5 + 0.126) = <b>0.202</b></li>
+    </ol>
+    <p>如果第二個次單元在接收群完全沒表現（0），幾何平均是 0，P 就是 <b>0</b>。如果這組配對有促效劑，且在兩群表現都是 0.5，P 會變成 0.202 × 2.25 = <b>0.454</b>。</p>
+  </div>
+
+  <!-- 2.4 -->
+  <h3 id="algo-4">2.4 ④ 顯著性：permutation test</h3>
+  <ol>
+    <li>把所有細胞的群別標籤<b>隨機打亂</b>，重新計算每群的平均表現，再用同樣的公式算出溝通機率。</li>
+    <li>重複 <b>100 次</b>（<code>nboot = 100</code>，論文與程式碼一致）。</li>
+    <li><b>p 值 = 打亂後的機率大於真實機率的次數 ÷ 100</b>。溝通機率為 0 的配對，p 值直接設為 1。</li>
+    <li>p &lt; 0.05 才算顯著的溝通。</li>
+  </ol>
+  <p>這一步回答的問題是：「這兩群細胞之間的溝通機率，是否比隨便分群時高？」到處都高表現的基因，打亂標籤後機率也一樣高，就不會顯著，解決了特異性的問題。</p>
+
+  <h4>範例：溝通機率差不多，檢定結果卻完全不同</h4>
+  <p>下面用模擬資料，照 CellChat 的實際算法（縮放到 0–1、trimean、Hill 函數 K<sub>h</sub> = 0.5、打亂 100 次）跑一次檢定。資料有 300 個細胞，分成纖維母細胞、T 細胞、巨噬細胞三群，各 100 個；我們看「纖維母細胞 → T 細胞」這個方向，配體和受體都是單一基因。</p>
+  <table>
+    <tr><th></th><th>情境一：專一表現</th><th>情境二：到處都有</th></tr>
+    <tr><td>配體表現</td><td>纖維母細胞 70% 有表現，其他兩群各 5%</td><td>三群都是 70% 有表現</td></tr>
+    <tr><td>受體表現</td><td>T 細胞 70% 有表現，其他兩群各 5%</td><td>三群都是 70% 有表現</td></tr>
+    <tr><td>配體 trimean（纖維母細胞）</td><td>0.475</td><td>0.471</td></tr>
+    <tr><td>受體 trimean（T 細胞）</td><td>0.456</td><td>0.420</td></tr>
+    <tr><td><b>真實的溝通機率 P</b></td><td><b>0.302</b></td><td><b>0.284</b></td></tr>
+    <tr><td>打亂 100 次後的 P 範圍</td><td>0.000–0.033</td><td>0.264–0.408</td></tr>
+    <tr><td>大於真實值的次數</td><td>0 次</td><td>86 次</td></tr>
+    <tr><td><b>p 值</b></td><td><b>0（即 p &lt; 0.01）→ 顯著</b></td><td><b>0.86 → 不顯著</b></td></tr>
+  </table>
+  <figure>
+    <svg viewBox="0 0 760 300" role="img" aria-label="兩個情境的 permutation 分布">
+<text x="60" y="24" font-size="14" font-weight="700" fill="#1f2328">情境一：配體只在纖維母細胞、受體只在 T 細胞</text>
+<circle cx="61.9" cy="116.0" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="95.4" cy="116.0" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="91.6" cy="116.0" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="91.6" cy="114.5" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="114.5" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="106.5" cy="116.0" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="95.4" cy="114.5" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="87.9" cy="116.0" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="91.6" cy="113.0" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="95.4" cy="113.0" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="113.0" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="99.1" cy="116.0" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="106.5" cy="114.5" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="111.6" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="91.6" cy="111.6" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="65.6" cy="116.0" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="110.1" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="87.9" cy="114.5" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="95.4" cy="111.6" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="108.6" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="102.8" cy="116.0" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="87.9" cy="113.0" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="91.6" cy="110.1" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="107.1" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="105.7" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="104.2" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="102.8" cy="114.5" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="87.9" cy="111.6" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="65.6" cy="114.5" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="65.6" cy="113.0" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="95.4" cy="110.1" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="102.7" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="102.8" cy="113.0" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="91.6" cy="108.6" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="101.2" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="99.8" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="91.6" cy="107.1" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="95.4" cy="108.6" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="98.3" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="106.5" cy="113.0" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="102.8" cy="111.6" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="87.9" cy="110.1" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="96.8" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="95.3" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="91.6" cy="105.7" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="91.6" cy="104.2" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="65.6" cy="111.6" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="93.9" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="65.6" cy="110.1" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="92.4" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="90.9" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="89.4" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="87.9" cy="108.6" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="88.0" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="86.5" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="85.0" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="83.5" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="82.0" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="95.4" cy="107.1" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="87.9" cy="107.1" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="80.6" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="79.1" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="69.3" cy="116.0" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="106.5" cy="111.6" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="91.6" cy="102.7" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="77.6" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="110.2" cy="116.0" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="76.1" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="95.4" cy="105.7" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="74.7" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="73.2" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="71.7" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="95.4" cy="104.2" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="87.9" cy="105.7" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="69.3" cy="114.5" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="87.9" cy="104.2" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="69.3" cy="113.0" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="70.2" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="95.4" cy="102.7" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="68.8" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="67.3" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="65.8" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="95.4" cy="101.2" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="64.3" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="95.4" cy="99.8" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="62.9" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="87.9" cy="102.7" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="61.4" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="59.9" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="69.3" cy="111.6" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="99.1" cy="114.5" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="95.4" cy="98.3" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="99.1" cy="113.0" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="58.4" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="65.6" cy="108.6" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="69.3" cy="110.1" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="57.0" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="87.9" cy="101.2" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="91.6" cy="101.2" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<circle cx="61.9" cy="55.5" r="1.3" fill="#2a9d8f" fill-opacity="0.75"/>
+<line x1="60" y1="120" x2="730" y2="120" stroke="#9aa1aa"/>
+<line x1="509.6" y1="36" x2="509.6" y2="120" stroke="#b42318" stroke-width="2.5"/>
+<text x="515.6" y="48" font-size="12.5" fill="#b42318">真實值 0.302</text>
+<text x="730" y="24" text-anchor="end" font-size="13" fill="#1f2328">100 次中有 0 次大於真實值 → p = 0.00</text>
+<text x="60" y="156" font-size="14" font-weight="700" fill="#1f2328">情境二：配體和受體在三群細胞都有表現</text>
+<circle cx="571.8" cy="248.0" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="478.8" cy="248.0" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="482.5" cy="248.0" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="508.5" cy="248.0" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="504.8" cy="248.0" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="501.1" cy="248.0" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="493.6" cy="248.0" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="486.2" cy="248.0" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="478.8" cy="242.8" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="568.1" cy="248.0" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="523.4" cy="248.0" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="523.4" cy="242.8" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="579.2" cy="248.0" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="504.8" cy="242.8" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="519.7" cy="248.0" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="538.3" cy="248.0" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="501.1" cy="242.8" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="527.1" cy="248.0" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="512.2" cy="248.0" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="493.6" cy="242.8" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="564.4" cy="248.0" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="538.3" cy="242.8" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="504.8" cy="237.6" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="478.8" cy="237.6" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="601.6" cy="248.0" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="542.0" cy="248.0" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="489.9" cy="248.0" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="452.7" cy="248.0" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="504.8" cy="232.4" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="594.1" cy="248.0" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="519.7" cy="242.8" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="545.8" cy="248.0" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="504.8" cy="227.2" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="452.7" cy="242.8" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="516.0" cy="248.0" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="475.0" cy="248.0" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="504.8" cy="222.0" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="564.4" cy="242.8" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="475.0" cy="242.8" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="486.2" cy="242.8" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="583.0" cy="248.0" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="542.0" cy="242.8" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="478.8" cy="232.4" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="530.9" cy="248.0" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="504.8" cy="216.8" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="471.3" cy="248.0" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="512.2" cy="242.8" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="493.6" cy="237.6" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="512.2" cy="237.6" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="482.5" cy="242.8" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="527.1" cy="242.8" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="601.6" cy="242.8" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="597.9" cy="248.0" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="512.2" cy="232.4" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="504.8" cy="211.6" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="542.0" cy="237.6" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="646.2" cy="248.0" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="501.1" cy="237.6" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="538.3" cy="237.6" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="504.8" cy="206.4" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="497.4" cy="248.0" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="497.4" cy="242.8" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="538.3" cy="232.4" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="508.5" cy="242.8" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="583.0" cy="242.8" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="516.0" cy="242.8" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="471.3" cy="242.8" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="579.2" cy="242.8" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="497.4" cy="237.6" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="575.5" cy="248.0" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="523.4" cy="237.6" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="527.1" cy="237.6" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="493.6" cy="232.4" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="668.6" cy="248.0" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="545.8" cy="242.8" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="542.0" cy="232.4" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="478.8" cy="227.2" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="504.8" cy="201.2" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="486.2" cy="237.6" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="523.4" cy="232.4" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="497.4" cy="232.4" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="460.1" cy="248.0" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="501.1" cy="232.4" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="501.1" cy="227.2" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="534.6" cy="248.0" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="571.8" cy="242.8" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="523.4" cy="227.2" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="519.7" cy="237.6" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="564.4" cy="237.6" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="590.4" cy="248.0" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="527.1" cy="232.4" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="460.1" cy="242.8" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="482.5" cy="237.6" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="497.4" cy="227.2" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="575.5" cy="242.8" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="512.2" cy="227.2" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="493.6" cy="227.2" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="501.1" cy="222.0" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="486.2" cy="232.4" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<circle cx="482.5" cy="232.4" r="2.4" fill="#e76f51" fill-opacity="0.75"/>
+<line x1="60" y1="252" x2="730" y2="252" stroke="#9aa1aa"/>
+<line x1="482.8" y1="168" x2="482.8" y2="252" stroke="#b42318" stroke-width="2.5"/>
+<text x="488.8" y="180" font-size="12.5" fill="#b42318">真實值 0.284</text>
+<text x="730" y="156" text-anchor="end" font-size="13" fill="#1f2328">100 次中有 86 次大於真實值 → p = 0.86</text>
+<text x="60.0" y="288" text-anchor="middle" font-size="12" fill="#5b6470">0.0</text>
+<line x1="60.0" y1="270" x2="60.0" y2="275" stroke="#9aa1aa"/>
+<text x="208.9" y="288" text-anchor="middle" font-size="12" fill="#5b6470">0.1</text>
+<line x1="208.9" y1="270" x2="208.9" y2="275" stroke="#9aa1aa"/>
+<text x="357.8" y="288" text-anchor="middle" font-size="12" fill="#5b6470">0.2</text>
+<line x1="357.8" y1="270" x2="357.8" y2="275" stroke="#9aa1aa"/>
+<text x="506.7" y="288" text-anchor="middle" font-size="12" fill="#5b6470">0.3</text>
+<line x1="506.7" y1="270" x2="506.7" y2="275" stroke="#9aa1aa"/>
+<text x="655.6" y="288" text-anchor="middle" font-size="12" fill="#5b6470">0.4</text>
+<line x1="655.6" y1="270" x2="655.6" y2="275" stroke="#9aa1aa"/>
+<line x1="60" y1="270" x2="730" y2="270" stroke="#9aa1aa"/>
+<text x="756" y="288" text-anchor="end" font-size="12" fill="#5b6470">溝通機率 P</text>
+</svg>
+    <figcaption>圖：每個點是一次打亂標籤後算出的溝通機率，紅線是真實資料的值。情境一的點幾乎都擠在 0 附近，遠低於真實值；情境二的點散布在真實值兩側。</figcaption>
+  </figure>
+  <p><b>為什麼差這麼多？</b></p>
+  <ul>
+    <li><b>情境一</b>：打亂標籤後，「假的纖維母細胞群」只有大約三分之一是真正的纖維母細胞，有表現配體的細胞比例掉到約 27%（(70% + 5% + 5%) ÷ 3）。這已經接近 trimean 會變成 0 的程度，所以打亂後的 P 幾乎都接近 0。真實的 P 只有在細胞群正確時才會出現，這組溝通是<b>這兩群細胞特有的</b>。</li>
+    <li><b>情境二</b>：三群本來就都是 70% 有表現，怎麼打亂，每一群還是約 70% 有表現，算出來的 P 和真實值差不多。真實值並不特別，代表這組溝通<b>不是纖維母細胞和 T 細胞之間特有的</b>。</li>
+  </ul>
+  <p>所以溝通機率高不代表顯著。檢定問的是：<b>這個值是否只有在「正確的細胞分群」下才會出現？</b></p>
+  <div class="callout note">
+    <span class="t">💡 在自己的結果裡看 p 值</span>
+    <p><code>subsetCommunication()</code> 輸出的表格有 <code>prob</code> 和 <code>pval</code> 兩欄，預設只列出 p &lt; 0.05 的溝通。因為只打亂 100 次，表格中 p 值為 0 的意思是 100 次中沒有任何一次超過真實值，報告時寫成 p &lt; 0.01 較精確。</p>
+    <p style="font-size:13.5px;color:var(--muted)">註：本範例為教學用模擬資料，表現量隨機產生；換一個亂數種子，數字會略有不同，但結論相同。</p>
+  </div>
+
+  <div class="callout note">
+    <span class="t">💡 小提醒</span>
+    <p>只做 100 次 permutation，p 值的最小單位是 0.01。另外 <code>filterCommunication(min.cells = 10)</code> 會把細胞數 10 個以下的群別所參與的溝通全部設為 0（原始碼確認），所以太小的細胞群不會出現在結果中。</p>
+  </div>
+
+  <!-- 2.5 -->
+  <h3 id="algo-5">2.5 ⑤ 彙整：從配對到路徑、再到細胞群</h3>
+  <table>
+    <tr><th style="width:230px">結果</th><th>怎麼算（原始碼確認）</th><th style="width:170px">對應函式</th></tr>
+    <tr><td>訊號路徑的溝通機率</td><td>同一條路徑中所有<b>顯著</b> L–R pair 的機率<b>加總</b>；路徑依總強度由大到小排序。</td><td><code>computeCommunProbPathway</code></td></tr>
+    <tr><td>Count（溝通數量）</td><td>兩群之間<b>顯著的 L–R pair 有幾對</b>。</td><td><code>aggregateNet</code></td></tr>
+    <tr><td>Weight（溝通強度）</td><td>兩群之間所有<b>顯著 L–R pair 的機率加總</b>。</td><td><code>aggregateNet</code></td></tr>
+  </table>
+  <p>所以 count 高、weight 低，代表「很多對但每對都弱」；count 低、weight 高，代表「少數幾對但很強」。視覺化時兩張圖都要看。</p>
+
+  <!-- 2.6 -->
+  <h3 id="algo-6">2.6 ⑥ 網路分析：細胞在訊號網路中的角色</h3>
+  <p>把每條訊號路徑看成一張<b>有方向、有權重的網路</b>：節點是細胞群，邊的權重是溝通機率。CellChat 用社會網路分析的指標描述每個細胞群的角色：</p>
+  <table>
+    <tr><th style="width:150px">角色</th><th style="width:230px">指標</th><th>意義</th></tr>
+    <tr><td>Sender 送訊者</td><td>加權出度（out-degree）</td><td>送出的溝通機率總和，越高代表越主要的訊號來源。</td></tr>
+    <tr><td>Receiver 接收者</td><td>加權入度（in-degree）</td><td>接收的溝通機率總和。</td></tr>
+    <tr><td>Mediator 中介者</td><td>流量中介中心性（flow betweenness）</td><td>位在其他細胞群之間的訊號流動路徑上，像守門員一樣控制訊號傳遞。</td></tr>
+    <tr><td>Influencer 影響者</td><td>資訊中心性（information centrality）</td><td>對整體網路的訊息流動影響最大。</td></tr>
+  </table>
+  <p>後兩個指標使用 R 套件 <code>sna</code> 計算（論文與程式碼一致）。</p>
+
+  <h4>進階分析（本課程不實作）</h4>
+  <ul>
+    <li><b>溝通模式辨識</b>（<code>identifyCommunicationPatterns</code>）：用<b>非負矩陣分解（NMF）</b>找出「哪些細胞群傾向一起使用哪些路徑」。模式數量依 Cophenetic 和 Silhouette 分數開始明顯下降的位置選擇（<code>selectK</code>，計算很慢）。</li>
+    <li><b>訊號路徑相似性</b>（<code>computeNetSimilarity</code>）：功能相似性用兩張網路共同邊的 Jaccard 指數衡量；結構相似性則比較網路拓撲。再用流形學習（UMAP）與 k-means 把路徑分組。</li>
+    <li><b>跨資料集比較</b>：v2 強化的功能，第 5 章會示範。</li>
+  </ul>
+
+  <!-- 2.7 -->
+  <h3 id="algo-7">2.7 整理：哪些是沿用，哪些是 CellChat 新增</h3>
+  <table>
+    <tr><th style="width:150px">特色</th><th>對應步驟</th><th style="width:130px">來源</th></tr>
+    <tr><td>多次單元複合體</td><td>步驟 C，幾何平均</td><td>CellPhoneDB 已有此概念；CellChat 以幾何平均建模</td></tr>
+    <tr><td>Permutation 檢定</td><td>2.4</td><td>沿用 CellPhoneDB 的概念</td></tr>
+    <tr><td>輔助因子</td><td>步驟 D、F</td><td><b>CellChat 新增</b></td></tr>
+    <tr><td>會飽和的溝通機率</td><td>步驟 E，Hill 函數</td><td><b>CellChat 新增</b></td></tr>
+    <tr><td>路徑層級彙整</td><td>2.5</td><td><b>CellChat 新增</b></td></tr>
+    <tr><td>網路分析與模式辨識</td><td>2.6</td><td><b>CellChat 新增</b></td></tr>
+  </table>
+
+  <div class="callout check">
+    <span class="t">✅ 第 2 章小測驗</span>
+    <ul>
+      <li>某受體由三個次單元組成，其中一個在接收細胞群只有 15% 的細胞有表現。用預設的 trimean，這組配對的溝通機率會是多少？為什麼？</li>
+      <li>某配體在所有細胞群都高表現。它的溝通機率可能很高，為什麼結果中仍可能不顯著？</li>
+      <li>兩群之間 count = 20、weight = 0.3，另兩群 count = 3、weight = 0.8，你會怎麼描述它們的差異？</li>
+    </ul>
+    <details style="background:#fff">
+      <summary>參考答案</summary>
+      <ul>
+        <li>表現比例低於約 25%，trimean 為 0；幾何平均中任一次單元為 0，受體就是 0，溝通機率為 <b>0</b>。</li>
+        <li>打亂標籤後，各群的平均仍然很高，算出的機率和真實值差不多，大於真實值的次數多，p 值就不會小於 0.05。</li>
+        <li>前者是「很多對、每對都弱」的廣泛溝通；後者是「少數幾對、但很強」的集中溝通。</li>
+      </ul>
+    </details>
+  </div>
+</section>
+
+<!-- ============ 第 3 章：建立物件與推論 ============ -->
+<section class="chapter" id="ch2">
+  <div class="chap-head"><span class="num">第 3 章</span><h2>建立物件與推論</h2><span class="time">⏱ 30–55 分鐘</span></div>
+  <p class="goal">本章目標：從已註解的 Seurat 物件建立 CellChat 物件，跑完溝通推論，並存檔。</p>
+
+  <h3 id="ch2-1">3.1 載入套件與資料</h3>
+  <div class="code"><span class="label">R</span><pre><code class="language-r">library(CellChat)
+library(Seurat)
+library(patchwork)
+set.seed(1234)                       # 讓結果可重現
+
+# 讀入課堂資料（已完成 QC、分群、細胞類型註解）
+seu &lt;- readRDS("data/seurat_annotated.rds")
+
+# 看一下有哪些細胞類型、各有多少細胞
+table(seu$cell_type)                 # TODO: 若你的欄位不叫 cell_type，請改成你的欄位名稱</code></pre></div>
+
+  <div class="callout note">
+    <span class="t">💡 輸入資料的要求</span>
+    <p>CellChat 需要<b>已經標準化（normalized）</b>的表現量，以及每個細胞的<b>群別標籤</b>（通常是細胞類型）。分群要先做好、註解要先確認，CellChat 的結果才有意義。</p>
+  </div>
+
+  <h3 id="ch2-2">3.2 建立 CellChat 物件</h3>
+  <p>我們從 Seurat 物件取出標準化表現矩陣和細胞類型標籤，再建立 CellChat 物件。</p>
+  <div class="code"><span class="label">R</span><pre><code class="language-r"># Seurat v5 的資料可能分成多個 layer，先合併（v4 物件執行也不會出錯）
+DefaultAssay(seu) &lt;- "RNA"
+seu[["RNA"]] &lt;- JoinLayers(seu[["RNA"]])
+
+# 若資料還沒標準化，先跑這行（已做過可略過）
+# seu &lt;- NormalizeData(seu)
+
+# 取出標準化後的表現矩陣（基因 × 細胞）
+data.input &lt;- GetAssayData(seu, assay = "RNA", layer = "data")
+
+# 準備細胞標籤；droplevels 移除沒有細胞的群別，避免後面報錯
+meta &lt;- data.frame(labels = droplevels(factor(seu$cell_type)),
+                   row.names = colnames(seu))
+
+# 建立 CellChat 物件
+cellchat &lt;- createCellChat(object = data.input, meta = meta, group.by = "labels")
+cellchat</code></pre></div>
+
+  <h4>設定配體–受體資料庫</h4>
+  <div class="code"><span class="label">R</span><pre><code class="language-r"># 人類資料用 CellChatDB.human；小鼠資料改成 CellChatDB.mouse
+CellChatDB &lt;- CellChatDB.human
+
+# 看看資料庫裡各類型訊號的比例
+showDatabaseCategory(CellChatDB)
+
+# 使用預設子集：排除非蛋白質訊號（如代謝物、突觸訊號）
+CellChatDB.use &lt;- subsetDB(CellChatDB)
+cellchat@DB &lt;- CellChatDB.use</code></pre></div>
+  <details>
+    <summary>想只分析某一類訊號？</summary>
+    <p>例如只看分泌型訊號：</p>
+    <div class="code"><span class="label">R</span><pre><code class="language-r">CellChatDB.use &lt;- subsetDB(CellChatDB, search = "Secreted Signaling", key = "annotation")
+cellchat@DB &lt;- CellChatDB.use</code></pre></div>
+  </details>
+
+  <h3 id="ch2-3">3.3 前處理：找出過度表現的基因與配對</h3>
+  <div class="code"><span class="label">R</span><pre><code class="language-r"># 只保留資料庫裡有的訊號基因，減少計算量
+cellchat &lt;- subsetData(cellchat)
+
+# 開啟平行運算（workers 請依電腦核心數調整，筆電建議 2–4）
+future::plan("multisession", workers = 4)
+options(future.globals.maxSize = 2 * 1024^3)   # 避免「物件太大」的錯誤
+
+# 找每個細胞群過度表現的配體/受體基因
+cellchat &lt;- identifyOverExpressedGenes(cellchat)
+
+# 找出過度表現的配體–受體配對
+cellchat &lt;- identifyOverExpressedInteractions(cellchat)</code></pre></div>
+  <p class="xref">↩ 這一步在做什麼：見 <a href="#algo-2">2.2 找出過度表現的配體與受體</a>。</p>
+
+  <h3 id="ch2-4">3.4 推論溝通機率（最花時間的一步）</h3>
+  <div class="code"><span class="label">R</span><pre><code class="language-r"># 計算每一對細胞群之間、每一個 L–R pair 的溝通機率
+# type = "triMean" 是預設值，較嚴格、找出的溝通較少但較可靠
+cellchat &lt;- computeCommunProb(cellchat, type = "triMean")
+
+# 過濾掉細胞數 10 個以下的群別所參與的溝通
+cellchat &lt;- filterCommunication(cellchat, min.cells = 10)</code></pre></div>
+  <p class="xref">↩ 公式與檢定的細節：見 <a href="#algo-3">2.3 溝通機率</a> 和 <a href="#algo-4">2.4 Permutation 檢定</a>。</p>
+
+  <div class="callout warn">
+    <span class="t">⏳ 跑太久或出錯？直接讀備份</span>
+    <p>課堂資料大約需要 5–15 分鐘。等待時可以先往下讀 3.5。如果超過 20 分鐘還沒跑完，或是出現錯誤，請按 RStudio 的紅色 Stop 鍵，改讀入備份檔，從第 4 章繼續：</p>
+    <div class="code" style="margin-bottom:4px"><span class="label">R</span><pre><code class="language-r">cellchat &lt;- readRDS("data/cellchat_backup.rds")</code></pre></div>
+  </div>
+
+  <h3 id="ch2-5">3.5 整理結果、彙整到路徑層級並存檔</h3>
+  <div class="code"><span class="label">R</span><pre><code class="language-r"># 取出所有顯著的 L–R 溝通，整理成表格
+df.net &lt;- subsetCommunication(cellchat)
+head(df.net)
+write.csv(df.net, "cellchat_LR_results.csv", row.names = FALSE)
+
+# 把 L–R 層級的結果加總到訊號路徑層級
+cellchat &lt;- computeCommunProbPathway(cellchat)
+
+# 計算細胞群之間的整體溝通網路（數量與強度）
+cellchat &lt;- aggregateNet(cellchat)
+
+# 有哪些訊號路徑是顯著的？
+cellchat@netP$pathways
+
+# 存檔，之後就不用重跑
+saveRDS(cellchat, "cellchat_result.rds")</code></pre></div>
+  <p class="xref">↩ count、weight 與路徑機率怎麼算：見 <a href="#algo-5">2.5 彙整</a>。</p>
+
+  <p><code>df.net</code> 表格中的主要欄位：</p>
+  <table>
+    <tr><th style="width:170px">欄位</th><th>意思</th></tr>
+    <tr><td><code>source</code></td><td>送訊細胞群</td></tr>
+    <tr><td><code>target</code></td><td>接收細胞群</td></tr>
+    <tr><td><code>ligand</code>、<code>receptor</code></td><td>配體和受體（受體可能是複合體，例如 <code>TGFbR1_R2</code>）</td></tr>
+    <tr><td><code>prob</code></td><td>溝通機率，越大代表越強</td></tr>
+    <tr><td><code>pval</code></td><td>permutation test 的 p 值</td></tr>
+    <tr><td><code>pathway_name</code></td><td>所屬訊號路徑</td></tr>
+  </table>
+
+  <div class="callout check">
+    <span class="t">✅ 第 3 章檢查點</span>
+    <ul>
+      <li><code>head(df.net)</code> 印得出表格</li>
+      <li><code>cellchat@netP$pathways</code> 列得出訊號路徑名稱</li>
+      <li>資料夾裡出現 <code>cellchat_result.rds</code> 和 <code>cellchat_LR_results.csv</code></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============ 第 4 章：視覺化 ============ -->
+<section class="chapter" id="ch3">
+  <div class="chap-head"><span class="num">第 4 章</span><h2>視覺化</h2><span class="time">⏱ 55–95 分鐘</span></div>
+  <p class="goal">本章目標：從「整體網路」到「單一路徑」再到「單一配對」，逐層放大看結果，並學會每種圖怎麼讀。</p>
+
+  <div class="callout note">
+    <span class="t">💡 圖太擠或出現 <code>figure margins too large</code>？</span>
+    <p>把 RStudio 右下角的 Plots 視窗拉大，或按 Zoom 開新視窗，再重跑那一段程式碼。</p>
+  </div>
+
+  <h3 id="ch3-1">4.1 整體溝通網路</h3>
+  <div class="code"><span class="label">R</span><pre><code class="language-r"># 每個細胞群的細胞數，用來決定圓圈大小
+groupSize &lt;- as.numeric(table(cellchat@idents))
+
+par(mfrow = c(1, 2), xpd = TRUE)
+netVisual_circle(cellchat@net$count, vertex.weight = groupSize,
+                 weight.scale = TRUE, label.edge = FALSE,
+                 title.name = "溝通數量 (Number of interactions)")
+netVisual_circle(cellchat@net$weight, vertex.weight = groupSize,
+                 weight.scale = TRUE, label.edge = FALSE,
+                 title.name = "溝通強度 (Interaction strength)")</code></pre></div>
+  <div class="callout note">
+    <span class="t">🔍 怎麼讀這張圖</span>
+    <p>每個圓圈是一個細胞群，大小代表細胞數。線條從送訊者指向接收者，<b>越粗代表越多（左圖）或越強（右圖）</b>。自己指向自己的環狀線代表自分泌（autocrine）訊號。</p>
+  </div>
+
+  <h4>拆開看：每個細胞群各自送出的訊號</h4>
+  <div class="code"><span class="label">R</span><pre><code class="language-r">mat &lt;- cellchat@net$weight
+n &lt;- nrow(mat)
+par(mfrow = c(ceiling(n / 4), 4), xpd = TRUE)
+for (i in seq_len(n)) {
+  mat2 &lt;- matrix(0, nrow = n, ncol = ncol(mat), dimnames = dimnames(mat))
+  mat2[i, ] &lt;- mat[i, ]            # 只保留第 i 群送出的訊號
+  netVisual_circle(mat2, vertex.weight = groupSize, weight.scale = TRUE,
+                   edge.weight.max = max(mat), title.name = rownames(mat)[i])
+}</code></pre></div>
+  <p>因為所有小圖用同一個線寬上限（<code>edge.weight.max</code>），可以直接比較哪一群送出的訊號最強。</p>
+
+  <h3 id="ch3-2">4.2 單一訊號路徑</h3>
+  <p>先選一條路徑來看。下面預設取清單中的第一條，你也可以改成感興趣的路徑名稱（必須出現在 <code>cellchat@netP$pathways</code> 裡）。</p>
+  <div class="code"><span class="label">R</span><pre><code class="language-r">cellchat@netP$pathways                 # 列出所有顯著路徑
+pathways.show &lt;- cellchat@netP$pathways[1]
+# pathways.show &lt;- "MIF"               # TODO: 也可以直接指定，例如 "MIF"、"CXCL"、"TGFb"
+
+# (1) 圓圈圖
+par(mfrow = c(1, 1), xpd = TRUE)
+netVisual_aggregate(cellchat, signaling = pathways.show, layout = "circle")
+
+# (2) 和弦圖：適合細胞群較多時
+netVisual_aggregate(cellchat, signaling = pathways.show, layout = "chord")
+
+# (3) 熱圖：列 = 送訊者，欄 = 接收者
+netVisual_heatmap(cellchat, signaling = pathways.show, color.heatmap = "Reds")</code></pre></div>
+  <div class="callout note">
+    <span class="t">🔍 怎麼讀熱圖</span>
+    <p>顏色越深代表這對細胞群在這條路徑上的溝通機率越高。上方長條是每個接收者收到的總量，右側長條是每個送訊者送出的總量，可以一眼看出誰是這條路徑的主要送訊者和接收者。</p>
+  </div>
+
+  <h3 id="ch3-3">4.3 配體–受體配對層級</h3>
+  <h4>這條路徑由哪些 L–R pair 貢獻？</h4>
+  <div class="code"><span class="label">R</span><pre><code class="language-r">netAnalysis_contribution(cellchat, signaling = pathways.show)</code></pre></div>
+
+  <h4>泡泡圖：指定送訊者和接收者，看所有顯著的 L–R pair</h4>
+  <div class="code"><span class="label">R</span><pre><code class="language-r">levels(cellchat@idents)                # 先看細胞群的名稱與順序
+
+# 以第 1 群為送訊者，看它對其他所有群的訊號
+# TODO: 可改成細胞群名稱，例如 sources.use = "Monocytes"
+netVisual_bubble(cellchat, sources.use = 1,
+                 targets.use = 2:nlevels(cellchat@idents),
+                 remove.isolate = FALSE)
+
+# 只看某幾條路徑
+netVisual_bubble(cellchat, sources.use = 1,
+                 targets.use = 2:nlevels(cellchat@idents),
+                 signaling = cellchat@netP$pathways[1:3],
+                 remove.isolate = FALSE)</code></pre></div>
+  <div class="callout note">
+    <span class="t">🔍 怎麼讀泡泡圖</span>
+    <p>每一列是一個 L–R pair，每一欄是一組「送訊者 → 接收者」。<b>顏色代表溝通機率</b>，<b>點的大小代表 p 值</b>（越大越顯著）。沒有點代表不顯著。</p>
+  </div>
+
+  <h4>回頭確認：配體和受體基因的表現量</h4>
+  <div class="code"><span class="label">R</span><pre><code class="language-r"># 用小提琴圖檢查這條路徑相關基因在各群的表現
+plotGeneExpression(cellchat, signaling = pathways.show,
+                   enriched.only = TRUE, type = "violin")</code></pre></div>
+  <p>好習慣：看到有趣的溝通時，回去確認配體和受體基因<b>真的有表現</b>，而且不是只靠少數細胞撐起來的。</p>
+
+  <h3 id="ch3-4">4.4 細胞在網路中的角色</h3>
+  <p>用網路分析計算每個細胞群在各條路徑中扮演的角色。</p>
+  <p class="xref">↩ 四種角色分別用哪個網路指標：見 <a href="#algo-6">2.6 網路分析</a>。</p>
+  <div class="code"><span class="label">R</span><pre><code class="language-r"># 計算網路中心性（以路徑層級的網路為基礎）
+cellchat &lt;- netAnalysis_computeCentrality(cellchat, slot.name = "netP")
+
+# (1) 單一路徑：各細胞群的 sender / receiver / mediator / influencer 分數
+netAnalysis_signalingRole_network(cellchat, signaling = pathways.show,
+                                  width = 8, height = 2.5, font.size = 10)
+
+# (2) 散佈圖：所有路徑加總後，各細胞群送出 vs 接收的總強度
+netAnalysis_signalingRole_scatter(cellchat)
+
+# (3) 熱圖：每個細胞群在每條路徑的送出（outgoing）與接收（incoming）
+ht1 &lt;- netAnalysis_signalingRole_heatmap(cellchat, pattern = "outgoing")
+ht2 &lt;- netAnalysis_signalingRole_heatmap(cellchat, pattern = "incoming")
+ht1 + ht2
+
+# 存檔（已加入中心性結果）
+saveRDS(cellchat, "cellchat_result.rds")</code></pre></div>
+  <div class="callout note">
+    <span class="t">🔍 怎麼讀散佈圖</span>
+    <p>X 軸是送出強度，Y 軸是接收強度。右上角的細胞群又送又收，是網路的樞紐；右下角主要是送訊者；左上角主要是接收者。</p>
+  </div>
+
+  <div class="callout check">
+    <span class="t">✅ 第 4 章檢查點</span>
+    <ul>
+      <li>能說出哪一群細胞送出最多訊號、哪一群接收最多</li>
+      <li>能挑一條路徑，說出主要的送訊者、接收者，以及貢獻最大的 L–R pair</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============ 第 5 章：解讀與比較 ============ -->
+<section class="chapter" id="ch4">
+  <div class="chap-head"><span class="num">第 5 章</span><h2>解讀與比較</h2><span class="time">⏱ 95–120 分鐘</span></div>
+  <p class="goal">本章目標：學會如何謹慎地解讀 CellChat 結果，並看一次兩組比較的流程。</p>
+
+  <h3 id="ch4-1">5.1 如何解讀結果</h3>
+  <p>看到一個「很強」的溝通時，可以依序問自己：</p>
+  <table>
+    <tr><th style="width:44px">#</th><th>檢查問題</th><th>為什麼重要</th></tr>
+    <tr><td>1</td><td>配體和受體基因真的有表現嗎？表現的細胞比例夠高嗎？</td><td>避免被少數細胞或雜訊誤導（用 <code>plotGeneExpression</code> 確認）。</td></tr>
+    <tr><td>2</td><td>這兩群細胞在組織中可能相鄰嗎？</td><td>接觸型訊號需要細胞直接接觸；分泌型訊號也有作用距離。</td></tr>
+    <tr><td>3</td><td>文獻中有這條路徑在這個組織或疾病的報告嗎？</td><td>與已知生物學一致，可信度較高；全新的發現需要更多驗證。</td></tr>
+    <tr><td>4</td><td>接收細胞有出現下游反應的跡象嗎？</td><td>例如受體下游的標的基因有沒有上升（可延伸用 NicheNet 分析）。</td></tr>
+    <tr><td>5</td><td>結果對參數穩定嗎？</td><td>換一種方法（如 CellPhoneDB、LIANA）也找得到，結論更有說服力。</td></tr>
+  </table>
+
+  <div class="callout warn">
+    <span class="t">⚠️ 常見的錯誤解讀</span>
+    <ul style="margin:.3em 0; padding-left:1.3em">
+      <li>「CellChat 證明了 A 細胞活化 B 細胞」→ 應該說「CellChat <b>推論</b> A 細胞可能透過 X 訊號影響 B 細胞」。</li>
+      <li>「細胞數多的群溝通比較多，所以它比較重要」→ 細胞數會影響差異表現檢定的檢定力，也會影響哪些群被過濾掉（若設定 <code>population.size = TRUE</code>，還會直接乘進溝通機率），要搭配強度和實際表現量一起看。</li>
+      <li>「沒有找到某條路徑，代表那條路徑不存在」→ 可能是表現量太低、定序深度不足或資料庫沒收錄。</li>
+    </ul>
+  </div>
+
+  <h3 id="ch4-2">5.2 兩組比較示範（時間足夠時進行）</h3>
+  <p>研究中最常見的問題是：<b>處理組和對照組相比，細胞溝通有什麼改變？</b>做法是兩組各自跑一次 CellChat，再合併比較。</p>
+  <div class="callout warn">
+    <span class="t">⚠️ 比較前的前提</span>
+    <p>兩組的細胞類型名稱要一致（同樣的群別），比較才有意義。下面假設 Seurat 物件裡有一欄 <code>condition</code>，值為 <code>"Ctrl"</code> 和 <code>"Treat"</code>。</p>
+  </div>
+
+  <h4>步驟 1：把第 3 章的流程包成函式，兩組各跑一次</h4>
+  <div class="code"><span class="label">R</span><pre><code class="language-r">run_cellchat &lt;- function(seu_sub, db = CellChatDB.human) {
+  data.input &lt;- GetAssayData(seu_sub, assay = "RNA", layer = "data")
+  meta &lt;- data.frame(labels = droplevels(factor(seu_sub$cell_type)),
+                     row.names = colnames(seu_sub))
+  cc &lt;- createCellChat(object = data.input, meta = meta, group.by = "labels")
+  cc@DB &lt;- subsetDB(db)
+  cc &lt;- subsetData(cc)
+  cc &lt;- identifyOverExpressedGenes(cc)
+  cc &lt;- identifyOverExpressedInteractions(cc)
+  cc &lt;- computeCommunProb(cc, type = "triMean")
+  cc &lt;- filterCommunication(cc, min.cells = 10)
+  cc &lt;- computeCommunProbPathway(cc)
+  cc &lt;- aggregateNet(cc)
+  cc &lt;- netAnalysis_computeCentrality(cc, slot.name = "netP")
+  cc
+}
+
+# TODO: 確認你的欄位名稱與組別名稱
+cc_ctrl  &lt;- run_cellchat(subset(seu, subset = condition == "Ctrl"))
+cc_treat &lt;- run_cellchat(subset(seu, subset = condition == "Treat"))
+
+# 合併；順序很重要：第 1 個是對照組，第 2 個是處理組
+object.list &lt;- list(Ctrl = cc_ctrl, Treat = cc_treat)
+cellchat_cmp &lt;- mergeCellChat(object.list, add.names = names(object.list))</code></pre></div>
+
+  <h4>步驟 2：比較整體溝通的數量與強度</h4>
+  <div class="code"><span class="label">R</span><pre><code class="language-r">gg1 &lt;- compareInteractions(cellchat_cmp, show.legend = FALSE, group = c(1, 2))
+gg2 &lt;- compareInteractions(cellchat_cmp, show.legend = FALSE, group = c(1, 2),
+                           measure = "weight")
+gg1 + gg2</code></pre></div>
+
+  <h4>步驟 3：哪些細胞群之間的溝通改變了？</h4>
+  <div class="code"><span class="label">R</span><pre><code class="language-r">par(mfrow = c(1, 2), xpd = TRUE)
+netVisual_diffInteraction(cellchat_cmp, weight.scale = TRUE)                     # 數量差異
+netVisual_diffInteraction(cellchat_cmp, weight.scale = TRUE, measure = "weight") # 強度差異
+
+# 熱圖版本
+netVisual_heatmap(cellchat_cmp)
+netVisual_heatmap(cellchat_cmp, measure = "weight")</code></pre></div>
+  <div class="callout note">
+    <span class="t">🔍 怎麼讀差異圖</span>
+    <p><b>紅色</b>代表在第 2 組（Treat）<b>增加</b>，<b>藍色</b>代表<b>減少</b>，線越粗差異越大。</p>
+  </div>
+
+  <h4>步驟 4：哪些訊號路徑改變了？</h4>
+  <div class="code"><span class="label">R</span><pre><code class="language-r"># 比較每條路徑在兩組的總強度；do.stat = TRUE 會做統計檢定
+rankNet(cellchat_cmp, mode = "comparison", stacked = TRUE, do.stat = TRUE)</code></pre></div>
+  <p>長條圖中，路徑名稱標成紅色的表示在 Ctrl 較強，綠色的表示在 Treat 較強，黑色則代表兩組差不多。</p>
+
+  <details>
+    <summary>兩組的細胞類型不完全一樣怎麼辦？</summary>
+    <p>如果某一組少了某個細胞類型（例如處理後某群細胞消失），可以用 <code>liftCellChat()</code> 把兩個物件的群別對齊後再比較，詳見 CellChat 官方教學中比較不同細胞組成資料集的章節。</p>
+  </details>
+
+  <h3 id="ch4-3">5.3 討論與延伸</h3>
+  <h4>課堂討論題</h4>
+  <ol class="q">
+    <li>在你的結果中，哪一群細胞是最主要的送訊者？這符合你對這個組織的認識嗎？</li>
+    <li>挑一個強度最高的 L–R pair。如果要用實驗驗證，你會怎麼設計？</li>
+    <li>如果改用 <code>type = "truncatedMean"</code>（較寬鬆），你預期結果會怎麼變？為什麼？</li>
+    <li>有哪些生物學上重要的溝通，可能因為這種分析的限制而被漏掉？</li>
+  </ol>
+
+  <h4>其他細胞溝通分析工具</h4>
+  <table>
+    <tr><th style="width:190px">工具</th><th style="width:90px">語言</th><th>特色</th></tr>
+    <tr><td>CellPhoneDB</td><td>Python</td><td>經典工具，permutation 檢定，常和 CellChat 互相驗證。</td></tr>
+    <tr><td>LIANA / LIANA+</td><td>R、Python</td><td>一次跑多種方法並整合排名，避免只依賴單一方法。</td></tr>
+    <tr><td>NicheNet / MultiNicheNet</td><td>R</td><td>從接收細胞的下游基因變化，反推最可能的配體。</td></tr>
+    <tr><td>COMMOT、SpaTalk</td><td>Python、R</td><td>空間轉錄體專用，納入細胞之間的距離。</td></tr>
+  </table>
+
+  <h4>參考資料</h4>
+  <ul>
+    <li>Jin S, et al. Inference and analysis of cell-cell communication using CellChat. <i>Nature Communications</i> 12, 1088 (2021).</li>
+    <li>Jin S, Plikus MV, Nie Q. CellChat for systematic analysis of cell–cell communication from single-cell transcriptomics. <i>Nature Protocols</i>. doi:10.1038/s41596-024-01045-4（CellChat v2）</li>
+    <li>Ramilowski JA, et al. A draft network of ligand–receptor-mediated multicellular signalling in human. <i>Nature Communications</i> 6, 7866 (2015).</li>
+    <li>Vento-Tormo R, et al. Single-cell reconstruction of the early maternal–fetal interface in humans. <i>Nature</i> 563, 347–353 (2018).（CellPhoneDB）</li>
+    <li>Armingol E, et al. Deciphering cell–cell interactions and communication from gene expression. <i>Nature Reviews Genetics</i> 22, 71–88 (2021).（方法演變的綜述，推薦延伸閱讀）</li>
+    <li>Cabello-Aguilar S, et al. SingleCellSignalR: inference of intercellular networks from single-cell transcriptomics. <i>Nucleic Acids Research</i> 48, e55 (2020).</li>
+    <li>Dimitrov D, et al. Comparison of methods and resources for cell-cell communication inference from single-cell RNA-Seq data. <i>Nature Communications</i> 13, 3224 (2022).（LIANA）</li>
+    <li>CellChat 官方 GitHub 與教學：<a href="https://github.com/jinworks/CellChat" target="_blank" rel="noopener">github.com/jinworks/CellChat</a></li>
+  </ul>
+</section>
+
+<!-- ============ 附錄 ============ -->
+<section class="chapter" id="trouble">
+  <div class="chap-head"><span class="num">附錄</span><h2>常見錯誤與解法</h2></div>
+  <details>
+    <summary><code>Cell labels cannot contain '0'</code> 或群別名稱是數字</summary>
+    <p>CellChat 不接受名稱為 <code>0</code> 的群別（Seurat 分群編號從 0 開始）。在名稱前加上字母：</p>
+    <div class="code"><span class="label">R</span><pre><code class="language-r">seu$cell_type &lt;- paste0("C", seu$seurat_clusters)</code></pre></div>
+  </details>
+  <details>
+    <summary><code>GetAssayData</code> 或 <code>layer</code> 相關錯誤（Seurat v5）</summary>
+    <p>Seurat v5 物件的資料可能分散在多個 layer，先合併 RNA assay：<code>seu[["RNA"]] &lt;- JoinLayers(seu[["RNA"]])</code>。注意要對 RNA assay 做，SCT assay 不支援 <code>JoinLayers</code>。若是舊版 Seurat（v4），把 <code>layer = "data"</code> 改成 <code>slot = "data"</code>。</p>
+  </details>
+  <details>
+    <summary><code>The total size of the X globals ... exceeds the maximum allowed size</code></summary>
+    <p>平行運算傳遞的物件太大。執行 <code>options(future.globals.maxSize = 4 * 1024^3)</code> 調高上限，或改回單核心：<code>future::plan("sequential")</code>。</p>
+  </details>
+  <details>
+    <summary><code>computeCommunProb</code> 跑非常久</summary>
+    <ul>
+      <li>確認已設定 <code>future::plan("multisession", workers = 4)</code>。</li>
+      <li>課堂上直接讀入 <code>data/cellchat_backup.rds</code>，回家再自己跑。</li>
+      <li>自己的大型資料：可以先依細胞類型隨機抽樣，例如每群最多 500 個細胞。</li>
+    </ul>
+  </details>
+  <details>
+    <summary>某些細胞群在結果中消失了</summary>
+    <p><code>filterCommunication(min.cells = 10)</code> 會排除細胞數 10 個以下的群別。確認 <code>table(seu$cell_type)</code>，必要時合併過小的群別。</p>
+  </details>
+  <details>
+    <summary><code>netVisual_aggregate</code> 出現路徑不存在的錯誤</summary>
+    <p>指定的路徑沒有顯著結果。請從 <code>cellchat@netP$pathways</code> 裡挑選路徑名稱，注意大小寫（例如 <code>TGFb</code> 不是 <code>TGFB</code>）。</p>
+  </details>
+  <details>
+    <summary><code>figure margins too large</code></summary>
+    <p>Plots 視窗太小。把視窗拉大、按 Zoom，或先執行 <code>par(mfrow = c(1, 1))</code> 再重畫。</p>
+  </details>
+  <details>
+    <summary>記錄分析環境</summary>
+    <p>分析完成後執行 <code>sessionInfo()</code>，把套件版本記下來，方便日後重現結果或回報問題。</p>
+  </details>
+</section>
+
+<footer>細胞間溝通分析課程講義・CellChat v2・如有問題請在課堂上提出</footer>
+</main>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/r.min.js"></script>
+<script>
+  // 語法上色（CDN 載入失敗時仍可正常顯示純文字）
+  document.querySelectorAll('pre code').forEach(function(el){
+    el.classList.add('hljs');
+    if (window.hljs) { try { hljs.highlightElement(el); } catch(e){} }
+  });
+
+  // 複製按鈕
+  document.querySelectorAll('.code').forEach(function(box){
+    var btn = document.createElement('button');
+    btn.className = 'copy'; btn.type = 'button'; btn.textContent = '複製';
+    btn.addEventListener('click', function(){
+      var text = box.querySelector('code').innerText;
+      var done = function(){ btn.textContent = '已複製 ✓'; btn.classList.add('ok');
+        setTimeout(function(){ btn.textContent = '複製'; btn.classList.remove('ok'); }, 1600); };
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(done, fallback);
+      } else { fallback(); }
+      function fallback(){
+        var ta = document.createElement('textarea'); ta.value = text;
+        ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); done(); } catch(e){}
+        document.body.removeChild(ta);
+      }
+    });
+    box.appendChild(btn);
+  });
+
+  // 目錄隨捲動標示目前位置
+  var links = Array.prototype.slice.call(document.querySelectorAll('nav.toc a'));
+  var targets = links.map(function(a){ return document.querySelector(a.getAttribute('href')); }).filter(Boolean);
+  function onScroll(){
+    var y = window.scrollY + 120, current = null;
+    targets.forEach(function(t){ if (t.offsetTop <= y) current = t; });
+    links.forEach(function(a){
+      a.classList.toggle('active', current && a.getAttribute('href') === '#' + current.id);
+    });
+  }
+  window.addEventListener('scroll', onScroll, {passive:true}); onScroll();
+</script>
+</body>
+</html>
